@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         REALM Commute Time
 // @namespace    https://github.com/inspiring71/realm-commute
-// @version      1.4.2
+// @version      1.4.3
 // @description  Travel time to your address, neighbourhood score and walkability on REALM listings.
 // @match        https://app.realmmlp.ca/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
 "use strict";
 
 const DATA_BASE = "https://raw.githubusercontent.com/inspiring71/realm-commute/main/";
-const RCT_VERSION = "1.4.2";
+const RCT_VERSION = "1.4.3";
 
 // ---------- diagnostics (shown at the bottom of the settings panel) ----------
 const RCT_DIAG = { errors: [], started: false };
