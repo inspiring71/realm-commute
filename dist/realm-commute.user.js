@@ -65,7 +65,8 @@ function diagText() {
     const cs = getComputedStyle(first);
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const onScreen = cy >= 0 && cy <= innerHeight && cx >= 0 && cx <= innerWidth;
-    const hit = onScreen ? document.elementFromPoint(cx, cy) : null;
+    // Skip our own settings panel and gear, which sit over the page while this runs.
+    const hit = onScreen ? document.elementsFromPoint(cx, cy).find((el) => !el.closest(".rct-ui")) : null;
     const name = (el) => el ? el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "none";
     lines.push(`First tag at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}, opacity ${cs.opacity}, colour ${cs.color} on ${cs.backgroundColor}, ` +
       (onScreen ? `on top there: ${hit && first.contains(hit) ? "the tag itself" : name(hit)}` : "off screen (scroll it into view and copy again)"));
