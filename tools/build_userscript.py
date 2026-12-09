@@ -126,6 +126,18 @@ function diagText() {
     }
   } catch (e) { lines.push("Cards: " + e.message); }
   lines.push(`Tags on page: ${tags.length}, visible ${tags.filter(vis).length}: ${tags.slice(0, 3).map((t) => t.textContent.slice(0, 24)).join(" | ")}`);
+  // What is drawn at the centre of the first tag: itself, or something covering it?
+  const first = tags.find(vis);
+  if (first) {
+    const r = first.getBoundingClientRect();
+    const cs = getComputedStyle(first);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const onScreen = cy >= 0 && cy <= innerHeight && cx >= 0 && cx <= innerWidth;
+    const hit = onScreen ? document.elementFromPoint(cx, cy) : null;
+    const name = (el) => el ? el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "none";
+    lines.push(`First tag at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}, opacity ${cs.opacity}, colour ${cs.color} on ${cs.backgroundColor}, ` +
+      (onScreen ? `on top there: ${hit && first.contains(hit) ? "the tag itself" : name(hit)}` : "off screen (scroll it into view and copy again)"));
+  }
   // Structure of the first few listing links, to adapt to layouts the script doesn't know yet.
   for (const a of textLinks.slice(0, 2).concat(links.filter((a) => !textLinks.includes(a)).slice(0, 1))) {
     const chain = [];

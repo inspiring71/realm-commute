@@ -2,7 +2,10 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 5;
+  z-index: 20;
+  /* Own compositing layer: iOS Safari otherwise paints the photo slider's layers on top of the tags. */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -25,6 +28,10 @@
 .rct-badge[data-state="setup"] { background: rgba(37, 99, 235, 0.92); cursor: pointer; }
 
 .rct-detail {
+  position: relative;
+  z-index: 1;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
   display: block;
   width: fit-content;
   margin: 6px 0 2px;
