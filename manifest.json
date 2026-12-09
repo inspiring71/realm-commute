@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "REALM Commute Time",
+  "version": "1.4.0",
+  "description": "Shows travel time from each REALM listing to an address you choose, as a tag on the listing photo.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://nominatim.openstreetmap.org/*",
+    "https://routing.openstreetmap.de/*",
+    "https://routes.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://app.realmmlp.ca/*"],
+      "js": ["timing.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html",
+  "action": {
+    "default_title": "REALM Commute Time settings"
+  }
+}

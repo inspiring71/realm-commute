@@ -1,0 +1,60 @@
+.rct-stack {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.rct-badge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(17, 24, 39, 0.85);
+  color: #fff;
+  font: 600 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  white-space: nowrap;
+  pointer-events: auto;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.rct-badge { cursor: pointer; }
+.rct-badge:hover { background: rgba(17, 24, 39, 0.98); text-decoration: underline; }
+.rct-badge[data-state="loading"] { opacity: 0.7; }
+.rct-badge[data-state="error"] { background: rgba(185, 28, 28, 0.85); cursor: help; }
+.rct-badge[data-state="setup"] { background: rgba(37, 99, 235, 0.92); cursor: pointer; }
+
+.rct-detail {
+  display: block;
+  width: fit-content;
+  margin: 6px 0 2px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(37, 99, 235, 0.15);
+  color: inherit;
+  font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+.rct-detail:hover { text-decoration: underline; }
+.rct-detail[data-state="loading"] { opacity: 0.7; }
+.rct-detail[data-state="error"] { background: rgba(185, 28, 28, 0.2); }
+.rct-detail[data-state="setup"] { background: rgba(37, 99, 235, 0.92); color: #fff; }
+
+/* Neighbourhood score: second tag under the commute tag, coloured by score band */
+.rct-badge.rct-score, .rct-badge.rct-walk { cursor: help; }
+.rct-badge.rct-score:hover, .rct-badge.rct-walk:hover { text-decoration: none; }
+.rct-badge[data-band="high"] { background: rgba(21, 128, 61, 0.92); }
+.rct-badge[data-band="mid"] { background: rgba(180, 83, 9, 0.92); }
+.rct-badge[data-band="low"] { background: rgba(127, 29, 29, 0.92); }
+.rct-detail.rct-detail-score, .rct-detail.rct-detail-walk { cursor: help; }
+.rct-detail.rct-detail-score:hover, .rct-detail.rct-detail-walk:hover { text-decoration: none; }
+.rct-detail[data-band="high"] { background: rgba(22, 163, 74, 0.2); }
+.rct-detail[data-band="mid"] { background: rgba(217, 119, 6, 0.2); }
+.rct-detail[data-band="low"] { background: rgba(220, 38, 38, 0.2); }
+
+/* Score breakdown on touch screens (tap a 🏘 or 👣 tag). */
+.rct-sheet { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center; }
+.rct-sheet-box { background: #fff; color: #111827; width: 100%; max-width: 560px; max-height: 70vh; overflow-y: auto; box-sizing: border-box;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; white-space: pre-wrap;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.rct-sheet-box button { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 8px; background: #e5e7eb; color: #111827; font: inherit; font-weight: 600; }

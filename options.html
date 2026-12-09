@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>REALM Commute Time – Settings</title>
+<style>
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #111827; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  p.sub { color: #6b7280; margin-top: 0; }
+  label { display: block; font-weight: 600; margin: 18px 0 6px; }
+  input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+  .hint { color: #6b7280; font-size: 12px; margin-top: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+  .row label { margin: 0; font-weight: 400; }
+  button { margin-top: 22px; padding: 8px 16px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+  #save { background: #2563eb; color: #fff; }
+  #clear { background: #e5e7eb; color: #111827; margin-left: 8px; }
+  #status { margin-left: 12px; color: #059669; }
+  #status.error { color: #b91c1c; }
+  #modeNote:empty { display: none; }
+  #modeNote { color: #b45309; }
+  #googleBox[hidden] { display: none; }
+  h2 { font-size: 16px; margin: 28px 0 4px; }
+  .weight { display: grid; grid-template-columns: 110px 1fr 28px 44px; gap: 10px; align-items: center; margin: 8px 0; }
+  .weight b { font-weight: 600; }
+  .weight input { width: 100%; margin: 0; }
+  .weight .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .weight .pct { color: #6b7280; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .weight .desc { grid-column: 1 / -1; color: #6b7280; font-size: 12px; margin-top: -6px; }
+  #resetWeights { background: #e5e7eb; color: #111827; margin-top: 6px; }
+  .when { display: flex; gap: 8px; }
+  .when select { flex: 0 0 140px; }
+  .when input { flex: 1; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+  .when input[hidden] { display: none; }
+  .hint:empty { display: none; }
+  .hint.warn { color: #b45309; }
+</style>
+</head>
+<body>
+  <h1>REALM Commute Time</h1>
+  <p class="sub">Shows how long it takes to get from each listing to your address, as a tag on the listing photo.</p>
+
+  <label for="destination">Your address</label>
+  <input id="destination" type="text" placeholder="e.g. 100 King St W, Toronto, ON">
+
+  <label for="mode">Travel mode</label>
+  <select id="mode">
+    <option value="drive">Driving</option>
+    <option value="transit">Transit (Google Maps only)</option>
+    <option value="walk">Walking</option>
+    <option value="bike">Cycling</option>
+  </select>
+  <div class="hint" id="modeNote"></div>
+
+  <label for="timing">When</label>
+  <div class="when">
+    <select id="timing">
+      <option value="now">Leave now</option>
+      <option value="depart">Depart at</option>
+      <option value="arrive">Arrive by</option>
+    </select>
+    <input id="when" type="datetime-local">
+  </div>
+  <div class="hint" id="whenPreview"></div>
+  <div class="hint warn" id="whenNote"></div>
+
+  <label for="provider">Routing service</label>
+  <select id="provider">
+    <option value="free">OpenStreetMap (free, no key)</option>
+    <option value="google">Google Maps (needs API key, more accurate)</option>
+  </select>
+  <div class="hint">OpenStreetMap is limited to about one lookup per second, so a page of new listings fills in gradually. Results are cached for 30 days.</div>
+
+  <div id="googleBox">
+    <label for="googleKey">Google Maps API key</label>
+    <input id="googleKey" type="password" placeholder="AIza…">
+    <div class="hint">Enable the <b>Routes API</b> for this key in Google Cloud Console. The key is stored on this device only.</div>
+  </div>
+
+  <label for="region">Region added to listing addresses</label>
+  <input id="region" type="text">
+  <div class="hint">Listing cards show only "street, city", so this is appended when looking them up.</div>
+
+  <div class="row">
+    <input id="enabled" type="checkbox">
+    <label for="enabled">Show tags on REALM</label>
+  </div>
+  <div class="row">
+    <input id="showScore" type="checkbox">
+    <label for="showScore">Show neighbourhood score (🏘 1–100)</label>
+  </div>
+  <div class="row">
+    <input id="showWalk" type="checkbox">
+    <label for="showWalk">Show walkability score separately (👣 0–100)</label>
+  </div>
+
+  <h2>Neighbourhood score weights</h2>
+  <p class="hint">How much each part counts. Set a part to 0 to leave it out. Parts with no data for a listing
+    (for example safety outside Toronto) are skipped and the others share its weight. Hover a score on REALM (tap it on a phone) to see each part.</p>
+  <div id="weights"></div>
+  <button id="resetWeights" type="button">Reset weights</button>
+
+  <button id="save">Save</button><button id="clear">Clear cache</button><span id="status"></span>
+
+  <script src="timing.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
