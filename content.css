@@ -65,3 +65,6 @@
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; white-space: pre-wrap;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .rct-sheet-box button { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 8px; background: #e5e7eb; color: #111827; font: inherit; font-weight: 600; }
+
+/* Phone layout of a listing page: the lines sit in their own box below the photo. */
+.rct-detail-box { padding: 4px 12px 2px; }

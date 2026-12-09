@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         REALM Commute Time
 // @namespace    https://github.com/inspiring71/realm-commute
-// @version      1.4.4
+// @version      1.4.5
 // @description  Travel time to your address, neighbourhood score and walkability on REALM listings.
 // @match        https://app.realmmlp.ca/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
 "use strict";
 
 const DATA_BASE = "https://raw.githubusercontent.com/inspiring71/realm-commute/main/";
-const RCT_VERSION = "1.4.4";
+const RCT_VERSION = "1.4.5";
 
 // ---------- diagnostics (shown at the bottom of the settings panel) ----------
 const RCT_DIAG = { errors: [], started: false };
@@ -70,6 +70,23 @@ function diagText() {
     const name = (el) => el ? el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "none";
     lines.push(`First tag at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}, opacity ${cs.opacity}, colour ${cs.color} on ${cs.backgroundColor}, ` +
       (onScreen ? `on top there: ${hit && first.contains(hit) ? "the tag itself" : name(hit)}` : "off screen (scroll it into view and copy again)"));
+  }
+  // Listing page: the address blocks the script looks for, and what it reads from them.
+  const addrs = [...document.querySelectorAll("div.addr")];
+  lines.push(`Address blocks: ${addrs.length}` + (RCT_DIAG.lastDetail ? `, last check: ${RCT_DIAG.lastDetail}` : ""));
+  for (const b of addrs.slice(0, 3)) {
+    const t = (sel) => (b.querySelector(sel)?.textContent || "-").replace(/\s+/g, " ").trim().slice(0, 50);
+    let addr = "?";
+    try { addr = RCT_DIAG.detailAddress ? RCT_DIAG.detailAddress(b) : "?"; } catch (e) { addr = "error " + e.message; }
+    const cls = typeof b.className === "string" ? b.className.trim() : "";
+    lines.push(`  div.${cls} shown ${!!b.getClientRects().length}, h1 "${t("h1")}", h3 "${t("h3")}", children ${[...b.children].map((c) => c.tagName.toLowerCase()).join(",")}, read as ${addr}`);
+  }
+  if (!addrs.length) {
+    const h = [...document.querySelectorAll("h1, h2, h3")].slice(0, 4).map((e) => {
+      const p = e.parentElement;
+      return `${e.tagName.toLowerCase()} "${e.textContent.trim().slice(0, 40)}" in ${p ? p.tagName.toLowerCase() + (typeof p.className === "string" && p.className ? "." + p.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "-"}`;
+    });
+    lines.push("  Headings: " + (h.join(" | ") || "none"));
   }
   // Structure of the first few listing links, to adapt to layouts the script doesn't know yet.
   for (const a of textLinks.slice(0, 2).concat(links.filter((a) => !textLinks.includes(a)).slice(0, 1))) {
@@ -1093,7 +1110,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // ---------- page script (content script in the extension) ----------
 const style = document.createElement("style");
-style.textContent = ".rct-stack {\n  position: absolute;\n  top: 8px;\n  right: 8px;\n  z-index: 20;\n  /* Own compositing layer: iOS Safari otherwise paints the photo slider's layers on top of the tags. */\n  transform: translateZ(0);\n  -webkit-transform: translateZ(0);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 4px;\n}\n.rct-badge {\n  padding: 3px 8px;\n  border-radius: 6px;\n  background: rgba(17, 24, 39, 0.85);\n  color: #fff;\n  font: 600 12px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  white-space: nowrap;\n  pointer-events: auto;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);\n}\n.rct-badge { cursor: pointer; }\n.rct-badge:hover { background: rgba(17, 24, 39, 0.98); text-decoration: underline; }\n.rct-badge[data-state=\"loading\"] { opacity: 0.7; }\n.rct-badge[data-state=\"error\"] { background: rgba(185, 28, 28, 0.85); cursor: help; }\n.rct-badge[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); cursor: pointer; }\n\n.rct-detail {\n  position: relative;\n  z-index: 1;\n  transform: translateZ(0);\n  -webkit-transform: translateZ(0);\n  display: block;\n  width: fit-content;\n  margin: 6px 0 2px;\n  padding: 4px 10px;\n  border-radius: 6px;\n  background: rgba(37, 99, 235, 0.15);\n  color: inherit;\n  font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  cursor: pointer;\n}\n.rct-detail:hover { text-decoration: underline; }\n.rct-detail[data-state=\"loading\"] { opacity: 0.7; }\n.rct-detail[data-state=\"error\"] { background: rgba(185, 28, 28, 0.2); }\n.rct-detail[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); color: #fff; }\n\n/* Neighbourhood score: second tag under the commute tag, coloured by score band */\n.rct-badge.rct-score, .rct-badge.rct-walk { cursor: help; }\n.rct-badge.rct-score:hover, .rct-badge.rct-walk:hover { text-decoration: none; }\n.rct-badge[data-band=\"high\"] { background: rgba(21, 128, 61, 0.92); }\n.rct-badge[data-band=\"mid\"] { background: rgba(180, 83, 9, 0.92); }\n.rct-badge[data-band=\"low\"] { background: rgba(127, 29, 29, 0.92); }\n.rct-detail.rct-detail-score, .rct-detail.rct-detail-walk { cursor: help; }\n.rct-detail.rct-detail-score:hover, .rct-detail.rct-detail-walk:hover { text-decoration: none; }\n.rct-detail[data-band=\"high\"] { background: rgba(22, 163, 74, 0.2); }\n.rct-detail[data-band=\"mid\"] { background: rgba(217, 119, 6, 0.2); }\n.rct-detail[data-band=\"low\"] { background: rgba(220, 38, 38, 0.2); }\n\n/* Score breakdown on touch screens (tap a \ud83c\udfd8 or \ud83d\udc63 tag). */\n.rct-sheet { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center; }\n.rct-sheet-box { background: #fff; color: #111827; width: 100%; max-width: 560px; max-height: 70vh; overflow-y: auto; box-sizing: border-box;\n  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; white-space: pre-wrap;\n  font: 14px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; }\n.rct-sheet-box button { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 8px; background: #e5e7eb; color: #111827; font: inherit; font-weight: 600; }\n\n.rct-ui-gear { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2147482000;\n  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(17, 24, 39, 0.82); color: #fff;\n  font-size: 20px; line-height: 40px; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); cursor: pointer; }\n";
+style.textContent = ".rct-stack {\n  position: absolute;\n  top: 8px;\n  right: 8px;\n  z-index: 20;\n  /* Own compositing layer: iOS Safari otherwise paints the photo slider's layers on top of the tags. */\n  transform: translateZ(0);\n  -webkit-transform: translateZ(0);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 4px;\n}\n.rct-badge {\n  padding: 3px 8px;\n  border-radius: 6px;\n  background: rgba(17, 24, 39, 0.85);\n  color: #fff;\n  font: 600 12px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  white-space: nowrap;\n  pointer-events: auto;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);\n}\n.rct-badge { cursor: pointer; }\n.rct-badge:hover { background: rgba(17, 24, 39, 0.98); text-decoration: underline; }\n.rct-badge[data-state=\"loading\"] { opacity: 0.7; }\n.rct-badge[data-state=\"error\"] { background: rgba(185, 28, 28, 0.85); cursor: help; }\n.rct-badge[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); cursor: pointer; }\n\n.rct-detail {\n  position: relative;\n  z-index: 1;\n  transform: translateZ(0);\n  -webkit-transform: translateZ(0);\n  display: block;\n  width: fit-content;\n  margin: 6px 0 2px;\n  padding: 4px 10px;\n  border-radius: 6px;\n  background: rgba(37, 99, 235, 0.15);\n  color: inherit;\n  font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  cursor: pointer;\n}\n.rct-detail:hover { text-decoration: underline; }\n.rct-detail[data-state=\"loading\"] { opacity: 0.7; }\n.rct-detail[data-state=\"error\"] { background: rgba(185, 28, 28, 0.2); }\n.rct-detail[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); color: #fff; }\n\n/* Neighbourhood score: second tag under the commute tag, coloured by score band */\n.rct-badge.rct-score, .rct-badge.rct-walk { cursor: help; }\n.rct-badge.rct-score:hover, .rct-badge.rct-walk:hover { text-decoration: none; }\n.rct-badge[data-band=\"high\"] { background: rgba(21, 128, 61, 0.92); }\n.rct-badge[data-band=\"mid\"] { background: rgba(180, 83, 9, 0.92); }\n.rct-badge[data-band=\"low\"] { background: rgba(127, 29, 29, 0.92); }\n.rct-detail.rct-detail-score, .rct-detail.rct-detail-walk { cursor: help; }\n.rct-detail.rct-detail-score:hover, .rct-detail.rct-detail-walk:hover { text-decoration: none; }\n.rct-detail[data-band=\"high\"] { background: rgba(22, 163, 74, 0.2); }\n.rct-detail[data-band=\"mid\"] { background: rgba(217, 119, 6, 0.2); }\n.rct-detail[data-band=\"low\"] { background: rgba(220, 38, 38, 0.2); }\n\n/* Score breakdown on touch screens (tap a \ud83c\udfd8 or \ud83d\udc63 tag). */\n.rct-sheet { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center; }\n.rct-sheet-box { background: #fff; color: #111827; width: 100%; max-width: 560px; max-height: 70vh; overflow-y: auto; box-sizing: border-box;\n  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; white-space: pre-wrap;\n  font: 14px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; }\n.rct-sheet-box button { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 8px; background: #e5e7eb; color: #111827; font: inherit; font-weight: 600; }\n\n/* Phone layout of a listing page: the lines sit in their own box below the photo. */\n.rct-detail-box { padding: 4px 12px 2px; }\n\n.rct-ui-gear { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2147482000;\n  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(17, 24, 39, 0.82); color: #fff;\n  font-size: 20px; line-height: 40px; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); cursor: pointer; }\n";
 document.head.appendChild(style);
 addGearButton();
 try {
@@ -1433,19 +1450,33 @@ function processDetail() {
   // The page has more than one address block (one is hidden, depending on screen size): use one that shows.
   const blocks = [...document.querySelectorAll("div.addr")];
   const block = blocks.find((b) => b.getClientRects().length && detailAddress(b)) || blocks[0];
-  if (!block) return;
+  const note = (s) => { if (typeof RCT_DIAG !== "undefined") RCT_DIAG.lastDetail = s; };
+  if (!block) return note("no address block");
   const address = detailAddress(block);
-  if (!address) return;
-  const anchor = block.querySelector(":scope > h3") || block.querySelector(":scope > h1");
-  const commute = ensure(block, "rct-detail-commute", () => {
+  if (!address) return note("no street number in the title");
+  note(`using block ${blocks.indexOf(block) + 1} of ${blocks.length}, address ${address}`);
+  // On a phone the address shows in an overlay at the bottom of the photo, which has no room
+  // for more lines: put them in their own box just below the photo instead.
+  const photo = block.closest(".photo-container");
+  let host = block;
+  if (photo) {
+    host = photo.nextElementSibling?.classList.contains("rct-detail-box") ? photo.nextElementSibling : null;
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "rct-detail-box";
+      photo.after(host);
+    }
+  }
+  const anchor = host === block ? block.querySelector(":scope > h3") || block.querySelector(":scope > h1") : null;
+  const commute = ensure(host, "rct-detail-commute", () => {
     const el = document.createElement("div");
     el.className = "rct-detail rct-detail-commute";
     if (anchor) anchor.after(el);
-    else block.appendChild(el);
+    else host.prepend(el);
     return el;
   });
-  const score = optionalTag(block, "rct-detail-score", settings.showScore, commute, "rct-detail");
-  const walk = optionalTag(block, "rct-detail-walk", settings.showWalk, score || commute, "rct-detail");
+  const score = optionalTag(host, "rct-detail-score", settings.showScore, commute, "rct-detail");
+  const walk = optionalTag(host, "rct-detail-walk", settings.showWalk, score || commute, "rct-detail");
   fillAll(commute, score, walk, address, { long: true });
 }
 
@@ -1460,12 +1491,12 @@ function scanInner() {
 }
 
 function removeAll() {
-  document.querySelectorAll(".rct-stack, .rct-badge, .rct-detail").forEach((b) => b.remove());
+  document.querySelectorAll(".rct-stack, .rct-badge, .rct-detail, .rct-detail-box").forEach((b) => b.remove());
 }
 
 let scanTimer = null;
 const observer = new MutationObserver((muts) => {
-  const isOurs = (el) => ["rct-stack", "rct-badge", "rct-detail", "rct-sheet", "rct-ui"].some((c) => el?.classList?.contains(c));
+  const isOurs = (el) => ["rct-stack", "rct-badge", "rct-detail", "rct-detail-box", "rct-sheet", "rct-ui"].some((c) => el?.classList?.contains(c));
   const ours = (n) => isOurs(n) || isOurs(n.parentElement);
   if (muts.every((m) => m.addedNodes.length && [...m.addedNodes].every(ours))) return;
   clearTimeout(scanTimer);
@@ -1487,6 +1518,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 
 RCT_DIAG.findCards = findCards;
 RCT_DIAG.photoContainer = photoContainer;
+RCT_DIAG.detailAddress = detailAddress;
 RCT_DIAG.settings = () => settings;
 RCT_DIAG.started = true;
 init().catch((e) => diagError("init", e));

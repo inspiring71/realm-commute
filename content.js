@@ -296,19 +296,33 @@ function processDetail() {
   // The page has more than one address block (one is hidden, depending on screen size): use one that shows.
   const blocks = [...document.querySelectorAll("div.addr")];
   const block = blocks.find((b) => b.getClientRects().length && detailAddress(b)) || blocks[0];
-  if (!block) return;
+  const note = (s) => { if (typeof RCT_DIAG !== "undefined") RCT_DIAG.lastDetail = s; };
+  if (!block) return note("no address block");
   const address = detailAddress(block);
-  if (!address) return;
-  const anchor = block.querySelector(":scope > h3") || block.querySelector(":scope > h1");
-  const commute = ensure(block, "rct-detail-commute", () => {
+  if (!address) return note("no street number in the title");
+  note(`using block ${blocks.indexOf(block) + 1} of ${blocks.length}, address ${address}`);
+  // On a phone the address shows in an overlay at the bottom of the photo, which has no room
+  // for more lines: put them in their own box just below the photo instead.
+  const photo = block.closest(".photo-container");
+  let host = block;
+  if (photo) {
+    host = photo.nextElementSibling?.classList.contains("rct-detail-box") ? photo.nextElementSibling : null;
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "rct-detail-box";
+      photo.after(host);
+    }
+  }
+  const anchor = host === block ? block.querySelector(":scope > h3") || block.querySelector(":scope > h1") : null;
+  const commute = ensure(host, "rct-detail-commute", () => {
     const el = document.createElement("div");
     el.className = "rct-detail rct-detail-commute";
     if (anchor) anchor.after(el);
-    else block.appendChild(el);
+    else host.prepend(el);
     return el;
   });
-  const score = optionalTag(block, "rct-detail-score", settings.showScore, commute, "rct-detail");
-  const walk = optionalTag(block, "rct-detail-walk", settings.showWalk, score || commute, "rct-detail");
+  const score = optionalTag(host, "rct-detail-score", settings.showScore, commute, "rct-detail");
+  const walk = optionalTag(host, "rct-detail-walk", settings.showWalk, score || commute, "rct-detail");
   fillAll(commute, score, walk, address, { long: true });
 }
 
@@ -320,12 +334,12 @@ function scan() {
 }
 
 function removeAll() {
-  document.querySelectorAll(".rct-stack, .rct-badge, .rct-detail").forEach((b) => b.remove());
+  document.querySelectorAll(".rct-stack, .rct-badge, .rct-detail, .rct-detail-box").forEach((b) => b.remove());
 }
 
 let scanTimer = null;
 const observer = new MutationObserver((muts) => {
-  const isOurs = (el) => ["rct-stack", "rct-badge", "rct-detail", "rct-sheet", "rct-ui"].some((c) => el?.classList?.contains(c));
+  const isOurs = (el) => ["rct-stack", "rct-badge", "rct-detail", "rct-detail-box", "rct-sheet", "rct-ui"].some((c) => el?.classList?.contains(c));
   const ours = (n) => isOurs(n) || isOurs(n.parentElement);
   if (muts.every((m) => m.addedNodes.length && [...m.addedNodes].every(ours))) return;
   clearTimeout(scanTimer);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "REALM Commute Time",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Shows travel time from each REALM listing to an address you choose, as a tag on the listing photo.",
   "permissions": ["storage"],
   "host_permissions": [

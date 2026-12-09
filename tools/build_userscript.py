@@ -42,7 +42,7 @@ content = content.replace("function scan() {", "function scan() {\n  try { scanI
 assert "scanInner" in content
 assert content.rstrip().endswith("init();")
 content = content.rstrip()[:-len("init();")] + (
-    "RCT_DIAG.findCards = findCards;\nRCT_DIAG.photoContainer = photoContainer;\nRCT_DIAG.settings = () => settings;\n"
+    "RCT_DIAG.findCards = findCards;\nRCT_DIAG.photoContainer = photoContainer;\nRCT_DIAG.detailAddress = detailAddress;\nRCT_DIAG.settings = () => settings;\n"
     "RCT_DIAG.started = true;\ninit().catch((e) => diagError(\"init\", e));\n")
 content_css = read("content.css")
 options_js = read("options.js")
@@ -138,6 +138,23 @@ function diagText() {
     const name = (el) => el ? el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "none";
     lines.push(`First tag at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}, opacity ${cs.opacity}, colour ${cs.color} on ${cs.backgroundColor}, ` +
       (onScreen ? `on top there: ${hit && first.contains(hit) ? "the tag itself" : name(hit)}` : "off screen (scroll it into view and copy again)"));
+  }
+  // Listing page: the address blocks the script looks for, and what it reads from them.
+  const addrs = [...document.querySelectorAll("div.addr")];
+  lines.push(`Address blocks: ${addrs.length}` + (RCT_DIAG.lastDetail ? `, last check: ${RCT_DIAG.lastDetail}` : ""));
+  for (const b of addrs.slice(0, 3)) {
+    const t = (sel) => (b.querySelector(sel)?.textContent || "-").replace(/\s+/g, " ").trim().slice(0, 50);
+    let addr = "?";
+    try { addr = RCT_DIAG.detailAddress ? RCT_DIAG.detailAddress(b) : "?"; } catch (e) { addr = "error " + e.message; }
+    const cls = typeof b.className === "string" ? b.className.trim() : "";
+    lines.push(`  div.${cls} shown ${!!b.getClientRects().length}, h1 "${t("h1")}", h3 "${t("h3")}", children ${[...b.children].map((c) => c.tagName.toLowerCase()).join(",")}, read as ${addr}`);
+  }
+  if (!addrs.length) {
+    const h = [...document.querySelectorAll("h1, h2, h3")].slice(0, 4).map((e) => {
+      const p = e.parentElement;
+      return `${e.tagName.toLowerCase()} "${e.textContent.trim().slice(0, 40)}" in ${p ? p.tagName.toLowerCase() + (typeof p.className === "string" && p.className ? "." + p.className.trim().split(/\s+/).slice(0, 2).join(".") : "") : "-"}`;
+    });
+    lines.push("  Headings: " + (h.join(" | ") || "none"));
   }
   // Structure of the first few listing links, to adapt to layouts the script doesn't know yet.
   for (const a of textLinks.slice(0, 2).concat(links.filter((a) => !textLinks.includes(a)).slice(0, 1))) {
