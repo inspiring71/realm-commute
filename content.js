@@ -256,7 +256,11 @@ function photoContainer(card) {
 function processCard(card, address) {
   const host = photoContainer(card);
   if (!host) return;
-  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  const hs = getComputedStyle(host);
+  if (hs.position === "static") host.style.position = "relative";
+  // Safari places absolute children of an inline link (holding block content) at the link's
+  // empty first line, off the left edge of the screen. A block box puts them on the photo.
+  if (hs.display === "inline") host.style.display = "block";
   let stack = host.querySelector(":scope > .rct-stack");
   if (!stack) {
     stack = document.createElement("div");
@@ -289,7 +293,9 @@ function detailAddress(block) {
 
 function processDetail() {
   if (!location.pathname.startsWith("/view/listings/")) return;
-  const block = document.querySelector("div.addr");
+  // The page has more than one address block (one is hidden, depending on screen size): use one that shows.
+  const blocks = [...document.querySelectorAll("div.addr")];
+  const block = blocks.find((b) => b.getClientRects().length && detailAddress(b)) || blocks[0];
   if (!block) return;
   const address = detailAddress(block);
   if (!address) return;
@@ -297,7 +303,8 @@ function processDetail() {
   const commute = ensure(block, "rct-detail-commute", () => {
     const el = document.createElement("div");
     el.className = "rct-detail rct-detail-commute";
-    anchor.after(el);
+    if (anchor) anchor.after(el);
+    else block.appendChild(el);
     return el;
   });
   const score = optionalTag(block, "rct-detail-score", settings.showScore, commute, "rct-detail");
