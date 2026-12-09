@@ -38,6 +38,12 @@ background = read("background.js")
 background = re.sub(r'^importScripts\([^)]*\);\n', "", background, flags=re.M)
 assert "importScripts" not in background
 content = read("content.js")
+content = content.replace("function scan() {", "function scan() {\n  try { scanInner(); } catch (e) { diagError(\"scan\", e); }\n}\nfunction scanInner() {", 1)
+assert "scanInner" in content
+assert content.rstrip().endswith("init();")
+content = content.rstrip()[:-len("init();")] + (
+    "RCT_DIAG.findCards = findCards;\nRCT_DIAG.photoContainer = photoContainer;\nRCT_DIAG.settings = () => settings;\n"
+    "RCT_DIAG.started = true;\ninit().catch((e) => diagError(\"init\", e));\n")
 content_css = read("content.css")
 options_js = read("options.js")
 
@@ -54,6 +60,10 @@ PANEL_CSS = opt_css + """
   .rct-close { position: sticky; top: 0; float: right; margin: 8px 0 0; background: #e5e7eb; color: #111827; z-index: 1; }
   /* 16px stops iOS Safari from zooming in on focus */
   input, select, button { font-size: 16px !important; }
+  .rct-diag { margin-top: 28px; color: #374151; }
+  .rct-diag summary { font-weight: 600; cursor: pointer; }
+  .rct-diag pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, Menlo, monospace; background: #f3f4f6; padding: 10px; border-radius: 6px; }
+  .rct-diag button { margin-top: 6px; background: #e5e7eb; color: #111827; }
 """
 
 header = f"""// ==UserScript==
@@ -80,6 +90,53 @@ header = f"""// ==UserScript==
 
 runtime = r"""
 const DATA_BASE = __RAW__;
+const RCT_VERSION = __VERSION__;
+
+// ---------- diagnostics (shown at the bottom of the settings panel) ----------
+const RCT_DIAG = { errors: [], started: false };
+function diagError(where, e) {
+  RCT_DIAG.errors.push(`${new Date().toLocaleTimeString()} ${where}: ${(e && (e.message || e.reason?.message || e.reason)) || e}`);
+  if (RCT_DIAG.errors.length > 8) RCT_DIAG.errors.shift();
+}
+window.addEventListener("error", (e) => diagError("error", e));
+window.addEventListener("unhandledrejection", (e) => diagError("promise", e));
+
+function diagText() {
+  const vis = (el) => !!(el && el.getClientRects().length);
+  const links = [...document.querySelectorAll('a[href*="/view/listings/"]')];
+  const textLinks = links.filter((a) => a.textContent.trim() && !a.querySelector("img, .image-gallery"));
+  const tags = [...document.querySelectorAll(".rct-badge, .rct-detail")];
+  const lines = [
+    `REALM Commute Time ${RCT_VERSION} (userscript), data ${DATA_VERSION}`,
+    `Page: ${location.pathname}  width ${innerWidth}px`,
+    `Script manager: ${typeof GM !== "undefined" ? "GM ok" : "no GM"}, getValue ${!!(typeof GM !== "undefined" && GM.getValue)}, xmlHttpRequest ${!!(typeof GM !== "undefined" && GM.xmlHttpRequest)}`,
+    `Page script started: ${RCT_DIAG.started}`,
+  ];
+  try {
+    const st = RCT_DIAG.settings ? RCT_DIAG.settings() : null;
+    if (st) lines.push(`Settings: enabled ${st.enabled}, address ${st.destination ? "set" : "EMPTY"}, provider ${st.provider}, key ${st.googleKey ? "set" : "none"}, mode ${st.mode}`);
+    else lines.push("Settings: not loaded yet");
+  } catch (e) { lines.push("Settings: " + e.message); }
+  lines.push(`Listing links: ${links.length} (with text ${textLinks.length}), .responsive-card ${document.querySelectorAll(".responsive-card").length}, .image-gallery ${document.querySelectorAll(".image-gallery").length}, img ${document.images.length}`);
+  try {
+    if (RCT_DIAG.findCards) {
+      const cards = [...RCT_DIAG.findCards()];
+      const withPhoto = cards.filter(([c]) => RCT_DIAG.photoContainer(c)).length;
+      lines.push(`Cards found: ${cards.length}, with a photo spot ${withPhoto}`);
+    }
+  } catch (e) { lines.push("Cards: " + e.message); }
+  lines.push(`Tags on page: ${tags.length}, visible ${tags.filter(vis).length}: ${tags.slice(0, 3).map((t) => t.textContent.slice(0, 24)).join(" | ")}`);
+  // Structure of the first few listing links, to adapt to layouts the script doesn't know yet.
+  for (const a of textLinks.slice(0, 2).concat(links.filter((a) => !textLinks.includes(a)).slice(0, 1))) {
+    const chain = [];
+    for (let el = a, i = 0; el && el !== document.body && i < 6; el = el.parentElement, i++) {
+      chain.push(el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : ""));
+    }
+    lines.push(`Link "${a.textContent.trim().slice(0, 30)}" in ${chain.join(" < ")}`);
+  }
+  lines.push(RCT_DIAG.errors.length ? "Errors:\n  " + RCT_DIAG.errors.join("\n  ") : "Errors: none");
+  return lines.join("\n");
+}
 const DATA_VERSION = __DATA_VERSION__;
 const hasGM = typeof GM !== "undefined" && GM && GM.getValue;
 
@@ -225,7 +282,7 @@ const chromeShim = {
   action: { onClicked: { addListener: () => {} } },
 };
 """
-runtime = runtime.replace("__RAW__", json.dumps(RAW)).replace("__DATA_VERSION__", json.dumps(data_version))
+runtime = runtime.replace("__VERSION__", json.dumps(version)).replace("__RAW__", json.dumps(RAW)).replace("__DATA_VERSION__", json.dumps(data_version))
 
 settings_ui = r"""
 // ---------- settings panel (the extension's options page, inside REALM) ----------
@@ -246,6 +303,22 @@ function openSettings() {
   });
   const doc = { getElementById: (id) => root.getElementById(id), createElement: (t) => document.createElement(t) };
   runOptions(doc, chromeShim);
+
+  const diag = document.createElement("details");
+  diag.className = "rct-diag";
+  diag.innerHTML = `<summary>Diagnostics</summary><pre></pre><button type="button">Copy</button><span></span>`;
+  diag.querySelector("pre").textContent = diagText();
+  diag.querySelector("button").addEventListener("click", async () => {
+    const text = diagText();
+    diag.querySelector("pre").textContent = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      diag.querySelector("span").textContent = " Copied.";
+    } catch {
+      diag.querySelector("span").textContent = " Couldn't copy: take a screenshot instead.";
+    }
+  });
+  root.querySelector(".rct-settings").appendChild(diag);
 }
 
 function runOptions(document, chrome) {
@@ -285,7 +358,7 @@ parts = [
     "\n// ---------- page script (content script in the extension) ----------\n",
     f"const style = document.createElement(\"style\");\nstyle.textContent = {json.dumps(content_css + GEAR_CSS)};\n"
     "document.head.appendChild(style);\naddGearButton();\n",
-    "(function (chrome) {\n", timing, content, "\n})(chromeShim);\n",
+    "try {\n(function (chrome) {\n", timing, content, "\n})(chromeShim);\n} catch (e) { diagError(\"page script\", e); }\n",
     "})();\n",
 ]
 OUT.parent.mkdir(exist_ok=True)

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         REALM Commute Time
 // @namespace    https://github.com/inspiring71/realm-commute
-// @version      1.4.0
+// @version      1.4.1
 // @description  Travel time to your address, neighbourhood score and walkability on REALM listings.
 // @match        https://app.realmmlp.ca/*
 // @run-at       document-idle
@@ -22,6 +22,53 @@
 "use strict";
 
 const DATA_BASE = "https://raw.githubusercontent.com/inspiring71/realm-commute/main/";
+const RCT_VERSION = "1.4.1";
+
+// ---------- diagnostics (shown at the bottom of the settings panel) ----------
+const RCT_DIAG = { errors: [], started: false };
+function diagError(where, e) {
+  RCT_DIAG.errors.push(`${new Date().toLocaleTimeString()} ${where}: ${(e && (e.message || e.reason?.message || e.reason)) || e}`);
+  if (RCT_DIAG.errors.length > 8) RCT_DIAG.errors.shift();
+}
+window.addEventListener("error", (e) => diagError("error", e));
+window.addEventListener("unhandledrejection", (e) => diagError("promise", e));
+
+function diagText() {
+  const vis = (el) => !!(el && el.getClientRects().length);
+  const links = [...document.querySelectorAll('a[href*="/view/listings/"]')];
+  const textLinks = links.filter((a) => a.textContent.trim() && !a.querySelector("img, .image-gallery"));
+  const tags = [...document.querySelectorAll(".rct-badge, .rct-detail")];
+  const lines = [
+    `REALM Commute Time ${RCT_VERSION} (userscript), data ${DATA_VERSION}`,
+    `Page: ${location.pathname}  width ${innerWidth}px`,
+    `Script manager: ${typeof GM !== "undefined" ? "GM ok" : "no GM"}, getValue ${!!(typeof GM !== "undefined" && GM.getValue)}, xmlHttpRequest ${!!(typeof GM !== "undefined" && GM.xmlHttpRequest)}`,
+    `Page script started: ${RCT_DIAG.started}`,
+  ];
+  try {
+    const st = RCT_DIAG.settings ? RCT_DIAG.settings() : null;
+    if (st) lines.push(`Settings: enabled ${st.enabled}, address ${st.destination ? "set" : "EMPTY"}, provider ${st.provider}, key ${st.googleKey ? "set" : "none"}, mode ${st.mode}`);
+    else lines.push("Settings: not loaded yet");
+  } catch (e) { lines.push("Settings: " + e.message); }
+  lines.push(`Listing links: ${links.length} (with text ${textLinks.length}), .responsive-card ${document.querySelectorAll(".responsive-card").length}, .image-gallery ${document.querySelectorAll(".image-gallery").length}, img ${document.images.length}`);
+  try {
+    if (RCT_DIAG.findCards) {
+      const cards = [...RCT_DIAG.findCards()];
+      const withPhoto = cards.filter(([c]) => RCT_DIAG.photoContainer(c)).length;
+      lines.push(`Cards found: ${cards.length}, with a photo spot ${withPhoto}`);
+    }
+  } catch (e) { lines.push("Cards: " + e.message); }
+  lines.push(`Tags on page: ${tags.length}, visible ${tags.filter(vis).length}: ${tags.slice(0, 3).map((t) => t.textContent.slice(0, 24)).join(" | ")}`);
+  // Structure of the first few listing links, to adapt to layouts the script doesn't know yet.
+  for (const a of textLinks.slice(0, 2).concat(links.filter((a) => !textLinks.includes(a)).slice(0, 1))) {
+    const chain = [];
+    for (let el = a, i = 0; el && el !== document.body && i < 6; el = el.parentElement, i++) {
+      chain.push(el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : ""));
+    }
+    lines.push(`Link "${a.textContent.trim().slice(0, 30)}" in ${chain.join(" < ")}`);
+  }
+  lines.push(RCT_DIAG.errors.length ? "Errors:\n  " + RCT_DIAG.errors.join("\n  ") : "Errors: none");
+  return lines.join("\n");
+}
 const DATA_VERSION = "b2f678030d";
 const hasGM = typeof GM !== "undefined" && GM && GM.getValue;
 
@@ -168,7 +215,7 @@ const chromeShim = {
 };
 
 // ---------- settings panel (the extension's options page, inside REALM) ----------
-const PANEL_CSS = "\n  .rct-settings { font: 14px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #111827; }\n  h1 { font-size: 20px; margin-bottom: 4px; }\n  p.sub { color: #6b7280; margin-top: 0; }\n  label { display: block; font-weight: 600; margin: 18px 0 6px; }\n  input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }\n  .hint { color: #6b7280; font-size: 12px; margin-top: 4px; }\n  .row { display: flex; gap: 8px; align-items: center; margin-top: 18px; }\n  .row label { margin: 0; font-weight: 400; }\n  button { margin-top: 22px; padding: 8px 16px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }\n  #save { background: #2563eb; color: #fff; }\n  #clear { background: #e5e7eb; color: #111827; margin-left: 8px; }\n  #status { margin-left: 12px; color: #059669; }\n  #status.error { color: #b91c1c; }\n  #modeNote:empty { display: none; }\n  #modeNote { color: #b45309; }\n  #googleBox[hidden] { display: none; }\n  h2 { font-size: 16px; margin: 28px 0 4px; }\n  .weight { display: grid; grid-template-columns: 110px 1fr 28px 44px; gap: 10px; align-items: center; margin: 8px 0; }\n  .weight b { font-weight: 600; }\n  .weight input { width: 100%; margin: 0; }\n  .weight .val { text-align: right; font-variant-numeric: tabular-nums; }\n  .weight .pct { color: #6b7280; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }\n  .weight .desc { grid-column: 1 / -1; color: #6b7280; font-size: 12px; margin-top: -6px; }\n  #resetWeights { background: #e5e7eb; color: #111827; margin-top: 6px; }\n  .when { display: flex; gap: 8px; }\n  .when select { flex: 0 0 140px; }\n  .when input { flex: 1; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }\n  .when input[hidden] { display: none; }\n  .hint:empty { display: none; }\n  .hint.warn { color: #b45309; }\n\n  :host { all: initial; }\n  .rct-overlay { position: fixed; inset: 0; z-index: 2147483000; background: #fff; overflow-y: auto; -webkit-overflow-scrolling: touch; }\n  .rct-settings { margin: 0 auto; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: #fff; }\n  .rct-close { position: sticky; top: 0; float: right; margin: 8px 0 0; background: #e5e7eb; color: #111827; z-index: 1; }\n  /* 16px stops iOS Safari from zooming in on focus */\n  input, select, button { font-size: 16px !important; }\n";
+const PANEL_CSS = "\n  .rct-settings { font: 14px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #111827; }\n  h1 { font-size: 20px; margin-bottom: 4px; }\n  p.sub { color: #6b7280; margin-top: 0; }\n  label { display: block; font-weight: 600; margin: 18px 0 6px; }\n  input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }\n  .hint { color: #6b7280; font-size: 12px; margin-top: 4px; }\n  .row { display: flex; gap: 8px; align-items: center; margin-top: 18px; }\n  .row label { margin: 0; font-weight: 400; }\n  button { margin-top: 22px; padding: 8px 16px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }\n  #save { background: #2563eb; color: #fff; }\n  #clear { background: #e5e7eb; color: #111827; margin-left: 8px; }\n  #status { margin-left: 12px; color: #059669; }\n  #status.error { color: #b91c1c; }\n  #modeNote:empty { display: none; }\n  #modeNote { color: #b45309; }\n  #googleBox[hidden] { display: none; }\n  h2 { font-size: 16px; margin: 28px 0 4px; }\n  .weight { display: grid; grid-template-columns: 110px 1fr 28px 44px; gap: 10px; align-items: center; margin: 8px 0; }\n  .weight b { font-weight: 600; }\n  .weight input { width: 100%; margin: 0; }\n  .weight .val { text-align: right; font-variant-numeric: tabular-nums; }\n  .weight .pct { color: #6b7280; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }\n  .weight .desc { grid-column: 1 / -1; color: #6b7280; font-size: 12px; margin-top: -6px; }\n  #resetWeights { background: #e5e7eb; color: #111827; margin-top: 6px; }\n  .when { display: flex; gap: 8px; }\n  .when select { flex: 0 0 140px; }\n  .when input { flex: 1; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }\n  .when input[hidden] { display: none; }\n  .hint:empty { display: none; }\n  .hint.warn { color: #b45309; }\n\n  :host { all: initial; }\n  .rct-overlay { position: fixed; inset: 0; z-index: 2147483000; background: #fff; overflow-y: auto; -webkit-overflow-scrolling: touch; }\n  .rct-settings { margin: 0 auto; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: #fff; }\n  .rct-close { position: sticky; top: 0; float: right; margin: 8px 0 0; background: #e5e7eb; color: #111827; z-index: 1; }\n  /* 16px stops iOS Safari from zooming in on focus */\n  input, select, button { font-size: 16px !important; }\n  .rct-diag { margin-top: 28px; color: #374151; }\n  .rct-diag summary { font-weight: 600; cursor: pointer; }\n  .rct-diag pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, Menlo, monospace; background: #f3f4f6; padding: 10px; border-radius: 6px; }\n  .rct-diag button { margin-top: 6px; background: #e5e7eb; color: #111827; }\n";
 const PANEL_HTML = "<h1>REALM Commute Time</h1>\n  <p class=\"sub\">Shows how long it takes to get from each listing to your address, as a tag on the listing photo.</p>\n\n  <label for=\"destination\">Your address</label>\n  <input id=\"destination\" type=\"text\" placeholder=\"e.g. 100 King St W, Toronto, ON\">\n\n  <label for=\"mode\">Travel mode</label>\n  <select id=\"mode\">\n    <option value=\"drive\">Driving</option>\n    <option value=\"transit\">Transit (Google Maps only)</option>\n    <option value=\"walk\">Walking</option>\n    <option value=\"bike\">Cycling</option>\n  </select>\n  <div class=\"hint\" id=\"modeNote\"></div>\n\n  <label for=\"timing\">When</label>\n  <div class=\"when\">\n    <select id=\"timing\">\n      <option value=\"now\">Leave now</option>\n      <option value=\"depart\">Depart at</option>\n      <option value=\"arrive\">Arrive by</option>\n    </select>\n    <input id=\"when\" type=\"datetime-local\">\n  </div>\n  <div class=\"hint\" id=\"whenPreview\"></div>\n  <div class=\"hint warn\" id=\"whenNote\"></div>\n\n  <label for=\"provider\">Routing service</label>\n  <select id=\"provider\">\n    <option value=\"free\">OpenStreetMap (free, no key)</option>\n    <option value=\"google\">Google Maps (needs API key, more accurate)</option>\n  </select>\n  <div class=\"hint\">OpenStreetMap is limited to about one lookup per second, so a page of new listings fills in gradually. Results are cached for 30 days.</div>\n\n  <div id=\"googleBox\">\n    <label for=\"googleKey\">Google Maps API key</label>\n    <input id=\"googleKey\" type=\"password\" placeholder=\"AIza\u2026\">\n    <div class=\"hint\">Enable the <b>Routes API</b> for this key in Google Cloud Console. The key is stored on this device only.</div>\n  </div>\n\n  <label for=\"region\">Region added to listing addresses</label>\n  <input id=\"region\" type=\"text\">\n  <div class=\"hint\">Listing cards show only \"street, city\", so this is appended when looking them up.</div>\n\n  <div class=\"row\">\n    <input id=\"enabled\" type=\"checkbox\">\n    <label for=\"enabled\">Show tags on REALM</label>\n  </div>\n  <div class=\"row\">\n    <input id=\"showScore\" type=\"checkbox\">\n    <label for=\"showScore\">Show neighbourhood score (\ud83c\udfd8 1\u2013100)</label>\n  </div>\n  <div class=\"row\">\n    <input id=\"showWalk\" type=\"checkbox\">\n    <label for=\"showWalk\">Show walkability score separately (\ud83d\udc63 0\u2013100)</label>\n  </div>\n\n  <h2>Neighbourhood score weights</h2>\n  <p class=\"hint\">How much each part counts. Set a part to 0 to leave it out. Parts with no data for a listing\n    (for example safety outside Toronto) are skipped and the others share its weight. Hover a score on REALM (tap it on a phone) to see each part.</p>\n  <div id=\"weights\"></div>\n  <button id=\"resetWeights\" type=\"button\">Reset weights</button>\n\n  <button id=\"save\">Save</button><button id=\"clear\">Clear cache</button><span id=\"status\"></span>";
 function openSettings() {
   if (document.querySelector(".rct-ui-settings")) return;
@@ -185,6 +232,22 @@ function openSettings() {
   });
   const doc = { getElementById: (id) => root.getElementById(id), createElement: (t) => document.createElement(t) };
   runOptions(doc, chromeShim);
+
+  const diag = document.createElement("details");
+  diag.className = "rct-diag";
+  diag.innerHTML = `<summary>Diagnostics</summary><pre></pre><button type="button">Copy</button><span></span>`;
+  diag.querySelector("pre").textContent = diagText();
+  diag.querySelector("button").addEventListener("click", async () => {
+    const text = diagText();
+    diag.querySelector("pre").textContent = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      diag.querySelector("span").textContent = " Copied.";
+    } catch {
+      diag.querySelector("span").textContent = " Couldn't copy: take a screenshot instead.";
+    }
+  });
+  root.querySelector(".rct-settings").appendChild(diag);
 }
 
 function runOptions(document, chrome) {
@@ -1020,6 +1083,7 @@ const style = document.createElement("style");
 style.textContent = ".rct-stack {\n  position: absolute;\n  top: 8px;\n  right: 8px;\n  z-index: 5;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 4px;\n}\n.rct-badge {\n  padding: 3px 8px;\n  border-radius: 6px;\n  background: rgba(17, 24, 39, 0.85);\n  color: #fff;\n  font: 600 12px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  white-space: nowrap;\n  pointer-events: auto;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);\n}\n.rct-badge { cursor: pointer; }\n.rct-badge:hover { background: rgba(17, 24, 39, 0.98); text-decoration: underline; }\n.rct-badge[data-state=\"loading\"] { opacity: 0.7; }\n.rct-badge[data-state=\"error\"] { background: rgba(185, 28, 28, 0.85); cursor: help; }\n.rct-badge[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); cursor: pointer; }\n\n.rct-detail {\n  display: block;\n  width: fit-content;\n  margin: 6px 0 2px;\n  padding: 4px 10px;\n  border-radius: 6px;\n  background: rgba(37, 99, 235, 0.15);\n  color: inherit;\n  font: 600 14px/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  cursor: pointer;\n}\n.rct-detail:hover { text-decoration: underline; }\n.rct-detail[data-state=\"loading\"] { opacity: 0.7; }\n.rct-detail[data-state=\"error\"] { background: rgba(185, 28, 28, 0.2); }\n.rct-detail[data-state=\"setup\"] { background: rgba(37, 99, 235, 0.92); color: #fff; }\n\n/* Neighbourhood score: second tag under the commute tag, coloured by score band */\n.rct-badge.rct-score, .rct-badge.rct-walk { cursor: help; }\n.rct-badge.rct-score:hover, .rct-badge.rct-walk:hover { text-decoration: none; }\n.rct-badge[data-band=\"high\"] { background: rgba(21, 128, 61, 0.92); }\n.rct-badge[data-band=\"mid\"] { background: rgba(180, 83, 9, 0.92); }\n.rct-badge[data-band=\"low\"] { background: rgba(127, 29, 29, 0.92); }\n.rct-detail.rct-detail-score, .rct-detail.rct-detail-walk { cursor: help; }\n.rct-detail.rct-detail-score:hover, .rct-detail.rct-detail-walk:hover { text-decoration: none; }\n.rct-detail[data-band=\"high\"] { background: rgba(22, 163, 74, 0.2); }\n.rct-detail[data-band=\"mid\"] { background: rgba(217, 119, 6, 0.2); }\n.rct-detail[data-band=\"low\"] { background: rgba(220, 38, 38, 0.2); }\n\n/* Score breakdown on touch screens (tap a \ud83c\udfd8 or \ud83d\udc63 tag). */\n.rct-sheet { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center; }\n.rct-sheet-box { background: #fff; color: #111827; width: 100%; max-width: 560px; max-height: 70vh; overflow-y: auto; box-sizing: border-box;\n  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; white-space: pre-wrap;\n  font: 14px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; }\n.rct-sheet-box button { display: block; width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 8px; background: #e5e7eb; color: #111827; font: inherit; font-weight: 600; }\n\n.rct-ui-gear { position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2147482000;\n  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(17, 24, 39, 0.82); color: #fff;\n  font-size: 20px; line-height: 40px; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); cursor: pointer; }\n";
 document.head.appendChild(style);
 addGearButton();
+try {
 (function (chrome) {
 // Shared by the service worker, the content script and the settings page.
 
@@ -1367,6 +1431,9 @@ function processDetail() {
 
 // ---------- page watching ----------
 function scan() {
+  try { scanInner(); } catch (e) { diagError("scan", e); }
+}
+function scanInner() {
   if (!settings.enabled) return;
   for (const [card, address] of findCards()) processCard(card, address);
   processDetail();
@@ -1398,7 +1465,12 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   scan();
 });
 
-init();
+RCT_DIAG.findCards = findCards;
+RCT_DIAG.photoContainer = photoContainer;
+RCT_DIAG.settings = () => settings;
+RCT_DIAG.started = true;
+init().catch((e) => diagError("init", e));
 
 })(chromeShim);
+} catch (e) { diagError("page script", e); }
 })();
