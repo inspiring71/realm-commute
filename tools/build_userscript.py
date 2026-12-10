@@ -103,7 +103,7 @@ window.addEventListener("unhandledrejection", (e) => diagError("promise", e));
 
 function diagText() {
   const vis = (el) => !!(el && el.getClientRects().length);
-  const links = [...document.querySelectorAll('a[href*="/view/listings/"]')];
+  const links = [...document.querySelectorAll('a[href*="/view/listings/"], a[href*="/view/listing/"]')];
   const textLinks = links.filter((a) => a.textContent.trim() && !a.querySelector("img, .image-gallery"));
   const tags = [...document.querySelectorAll(".rct-badge, .rct-detail")];
   const lines = [

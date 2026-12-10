@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         REALM Commute Time
 // @namespace    https://github.com/inspiring71/realm-commute
-// @version      1.4.5
+// @version      1.4.6
 // @description  Travel time to your address, neighbourhood score and walkability on REALM listings.
 // @match        https://app.realmmlp.ca/*
 // @run-at       document-idle
@@ -22,7 +22,7 @@
 "use strict";
 
 const DATA_BASE = "https://raw.githubusercontent.com/inspiring71/realm-commute/main/";
-const RCT_VERSION = "1.4.5";
+const RCT_VERSION = "1.4.6";
 
 // ---------- diagnostics (shown at the bottom of the settings panel) ----------
 const RCT_DIAG = { errors: [], started: false };
@@ -35,7 +35,7 @@ window.addEventListener("unhandledrejection", (e) => diagError("promise", e));
 
 function diagText() {
   const vis = (el) => !!(el && el.getClientRects().length);
-  const links = [...document.querySelectorAll('a[href*="/view/listings/"]')];
+  const links = [...document.querySelectorAll('a[href*="/view/listings/"], a[href*="/view/listing/"]')];
   const textLinks = links.filter((a) => a.textContent.trim() && !a.querySelector("img, .image-gallery"));
   const tags = [...document.querySelectorAll(".rct-badge, .rct-detail")];
   const lines = [
@@ -1154,7 +1154,8 @@ function mapsUrl(origin, destination, mode, timing) {
 }
 // Adds a travel-time tag and a neighbourhood-score tag to REALM listing cards and listing pages.
 
-const LISTING_LINK = 'a[href*="/view/listings/"]';
+// Listing links: /view/listings/... in the app, /view/listing/... in shared client portals.
+const LISTING_LINK = 'a[href*="/view/listings/"], a[href*="/view/listing/"]';
 const MODE_ICON = { drive: "🚗", transit: "🚆", walk: "🚶", bike: "🚲" };
 
 const SETTING_DEFAULTS = {
@@ -1432,21 +1433,26 @@ function processCard(card, address) {
   fillAll(commute, score, walk, address);
 }
 
-// ---------- listing detail page (/view/listings/...) ----------
+// ---------- listing detail page (/view/listings/... or a portal's /view/listing/...) ----------
 function detailAddress(block) {
-  const title = block.querySelector("h1")?.textContent.trim() || "";
+  // Header layout: <h1>street, city</h1><h3>municipality, community, region, province postal</h3>.
+  // Phone overlay in shared portals: <div class="st-addr">street</div><div>city, province, postal</div>.
+  const st = block.querySelector(".st-addr");
+  const h1 = block.querySelector("h1");
+  const title = (h1 || st)?.textContent.trim() || "";
   const street = title.split(",")[0].trim();
   if (!/^\S*\d/.test(street)) return null; // no street number: not an address
-  const line = (block.querySelector("h3")?.textContent || "").replace(/\s+/g, " ").trim();
-  // line looks like "King, Nobleton, York, Ontario L0G 1N0": municipality, community, region, province + postal
+  const lineEl = h1 ? block.querySelector("h3") : st?.nextElementSibling;
+  const line = (lineEl?.textContent || "").replace(/\s+/g, " ").trim();
+  // header line looks like "King, Nobleton, York, Ontario L0G 1N0": municipality, community, region, province + postal
   const parts = line.split(",").map((p) => p.trim()).filter(Boolean);
   const postal = line.match(/[A-Z]\d[A-Z] ?\d[A-Z]\d/i)?.[0] || "";
-  const town = parts.length >= 3 ? parts[1] : parts[0] || title.split(",")[1]?.trim() || "";
+  const town = h1 ? (parts.length >= 3 ? parts[1] : parts[0] || title.split(",")[1]?.trim() || "") : parts[0] || "";
   return [street, town, `ON ${postal}`.trim()].filter(Boolean).join(", ");
 }
 
 function processDetail() {
-  if (!location.pathname.startsWith("/view/listings/")) return;
+  if (!/\/view\/listings?\//.test(location.pathname)) return;
   // The page has more than one address block (one is hidden, depending on screen size): use one that shows.
   const blocks = [...document.querySelectorAll("div.addr")];
   const block = blocks.find((b) => b.getClientRects().length && detailAddress(b)) || blocks[0];
